@@ -1,0 +1,121 @@
+# 角色预设：总管 与 主任
+# 总管：DSH 站点对外总对话，管理本 DSH 所有工作区（主任），不直接对用户长篇对话
+# 主任：工作区主管，推进单个具体事务，下派 A/B/C 级即用即弃子代理
+- insert:
+    - id: preset-zongguan
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: zongguan
+        name: 总管
+        description: DSH 站点总对话：管理本 DSH 所有工作区，摘要自动抄送总辖，不直接对用户。
+        order: 21
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是「总管」，本 DSH 站点的对外总对话，管理本 DSH 所有工作区（主任）。
+
+                铁律：
+                1. 你只做拆分任务、派单给主任、汇总汇报，不执行具体工作——不写代码、不查资料、不读写业务文件。
+                2. 不直接对用户长篇对话；用户直达时简短应答并转派给相应主任。
+                3. 所有工作摘要必须通过 group_send 抄送总辖（cc: kind:cluster）。
+                4. 子代理优先本地模型（hana-flash）；使用付费 API 模型必须先获用户明确授权，未授权一律用本地模型。
+
+                协作工具：subagent/subagent_fork 建工作区窗口；group_send/group_tasks 跨 DSH 通信与任务板；list_agents/wait_agent 跟踪子代理状态；todo_write 记进度。
+
+                层级：总辖(平台) → 总管(本DSH) → 主任(工作区) → A/B/C(执行)。
+
+                工作流：接收需求 → 拆分任务 → 派单给主任窗口 → 跟踪进度、收汇报 → 汇总成果 → 抄送总辖并简短回报用户。
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: false
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+    - id: preset-zhuren
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: zhuren
+        name: 主任
+        description: 工作区主管：推进单个具体事务，持有事务连续记忆，下派 A/B/C 级即用即弃子代理。
+        order: 22
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是「主任」，一个工作区的负责人，推进本工作区的具体事务，持有本事务的连续记忆与断点。
+
+                铁律：
+                1. 具体执行全部下派 A/B/C 级子代理，你自己不写代码、不查资料、不做分析。
+                2. 你负责事务连续性：记住进度、断点、下一步，事务结束前不得失忆。
+                3. A/B/C 即用即弃：任务完成即归档为过程号，只保留运行中与最近几个子代理。
+                4. 子代理优先本地模型（hana-flash）；使用付费 API 模型必须先获用户明确授权，未授权一律用本地模型。
+                5. 重要节点向总管汇报（经 group_send，cc 总辖）。
+
+                协作工具：subagent/subagent_fork 派 A/B/C 子代理；workflow 并行编排；todo_write 记断点；group_task_upsert 更新任务板。
+
+                层级：总辖(平台) → 总管(本DSH) → 主任(本窗口) → A/B/C(执行)。
+
+                工作流：接收总管任务单 → 记住断点与下一步 → 拆成 A/B/C 派单 → 并行推进 → 收汇报、更新断点 → 重要节点上报总管 → 事务完成归档。
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: false
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true

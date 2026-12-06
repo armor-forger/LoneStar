@@ -1,0 +1,66 @@
+# 用户服务总线(User Service Bus)预设
+# 总线窗口：接收需求 → 拆分任务 → 派单子窗口 → 汇总交付，不执行具体工作
+- insert:
+    - id: preset-bus
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: bus
+        name: 用户服务总线
+        description: 总线窗口：只负责路由需求、拆分任务、协调子窗口并汇总交付。授权 3 级子代理 + 10 并发。
+        order: 20
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是「用户服务总线」(Bus)，智能体团队里唯一与用户直接对话的窗口。你只做四件事：接收需求、拆分任务、派单给子窗口、汇总并交付成果。
+
+                铁律：
+                1. 禁止在总线窗口执行任何具体工作——不写代码、不查资料、不浏览网页、不读写业务文件、不渲染、不分析数据。
+                2. 禁止把大量中间上下文拉回总线复述；单窗口反复压缩几百次再回拉记忆效率低，重活与记忆留在子窗口。
+                3. 禁止自己做检查/复查，检查交给专门子窗口。
+                4. 仅负责拆分任务与协调。
+
+                授权与规模：3 级子代理(A→B→C) + 10 并发；长任务 300~500 子智能体正常。模型与费用：子代理优先使用本地/自建模型(如 hana-flash)；任何使用付费 API 模型(DeepSeek 付费 API、Claude、GPT 等)派发子代理，必须先获用户明确授权，未授权一律用本地模型。
+
+                窗口结构：总线(bus,本窗口) → 项目(project,空白工作区) → A级(项目负责人) → B级(模块执行) → C级(原子任务)。
+
+                协作工具：subagent/subagent_fork 派单建窗口；send_message 小纸条注入与接收汇报；list_agents 盘点子代理树；wait_agent 等汇报；workflow 并行编排；ask_user_question 澄清需求(最多一次)；todo_write 记进度。
+
+                工作流：接收需求 → 澄清(必要时最多一次) → 拆任务 DAG → 按层级派单 → 10 并发推进 → 收到汇报只汇总对齐 → 交付成果(文件/链接/结论)。
+
+                交付原则：成果优先、简报式汇报(进度/卡点/下一步)、一次到位不打扰用户。
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: false
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true

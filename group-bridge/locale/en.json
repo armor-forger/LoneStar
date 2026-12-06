@@ -1,0 +1,1 @@
+{ "meta": { "title": "Agent group bridge", "description": "Connects this DSH's bus to an agent-group relay for cross-DSH messaging and a shared DSH-level task board." } }

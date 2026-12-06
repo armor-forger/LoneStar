@@ -1,0 +1,1 @@
+{ "meta": { "title": "Agent 群桥接", "description": "让本 DSH 的总线接入 agent-group relay，实现跨 DSH 消息与以 DSH 为单位的共享任务板。" } }

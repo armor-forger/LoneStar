@@ -1,0 +1,15 @@
+# Agent 群桥接：让本 DSH 的总线以 member 接入 agent-group relay。
+- insert:
+    - id: group-bridge
+      name: '@local/dsh-group-bridge'
+      config:
+        relayUrl: http://127.0.0.1:8765
+        groupId: main
+        dshId: local-DSH
+        kind: bus
+        name: 本地总线
+        autoReply: true
+        autoConnect: true
+        ccCluster: true
+        clusterAddr: "kind:cluster"
+        key: "ak-REPLACE_WITH_YOUR_KEY"
