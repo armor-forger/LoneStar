@@ -1,0 +1,28 @@
+{
+  "meta": {
+    "title": "孤星子代理委派工具",
+    "description": "让 AI 将任务交给子智能体并获取运行结果；增量加入孤星四件套：过程号、子会话原文归档、结果契约块与 list_agents 可见性过滤。"
+  },
+  "lonestar": {
+    "title": "孤星四件套",
+    "description": "过程号（PROC-YYYYMMDD-NN）、子会话原文归档（transcript.jsonl）、完成回报结果契约块、list_agents 可见性过滤。全部本地 JSONL，零新增依赖。",
+    "proc": {
+      "title": "过程号",
+      "description": "spawn 子代理时分配 PROC-YYYYMMDD-NN 过程号，计数器存 proc-counter.json，登记到 proc-registry.jsonl。"
+    },
+    "archive": {
+      "title": "原文归档",
+      "description": "子代理完成后把子会话完整记录归档到 archiveRoot/<PROC>/transcript.jsonl（只增不删）；定位不到子会话文件时归档其全部输出并标注。"
+    },
+    "contract": {
+      "title": "结果契约",
+      "description": "子代理完成回报追加标准块 {proc, status, summary(≤200字), artifacts[]}。"
+    },
+    "visibility": {
+      "title": "可见性过滤",
+      "description": "list_agents 对 depth≥2 的执行体默认只显示「过程号+状态+摘要」；visibility=full 时恢复完整显示。",
+      "proc": "只显示过程号+状态+摘要（默认）",
+      "full": "显示完整名称、状态与描述"
+    }
+  }
+}

@@ -36,7 +36,14 @@ group-bridge 默认 `ccCluster: true`：
 ## 幂等与持久化
 
 - 消息可带 `payload.rid`；同组同 rid 只入账一次（重连/重试不重复）。
-- `data/messages.jsonl`、`data/board.jsonl`、`data/ledger.jsonl` 持久化，重启不丢。
+- `data/` 六件持久化，重启不丢：`messages.jsonl`（消息，追加）、`board.jsonl`（活动任务板）、`archive.jsonl`（归档库）、`ledger.jsonl`（投递台账）、`subscriptions.jsonl`（topic 订阅）、`addressbook.jsonl`（地址簿）。
+
+## 图形界面（孤星协作台）
+
+relay 直接 serve 网页（零依赖）：浏览器打开 `http://<relay地址>:8765/`，填入任意有效 Key 即可——
+- **左**：聊天室（历史 + SSE 实时流，可发消息）；**右**：任务板（状态/归属/时间，board 事件实时刷新）。
+- 群可切换（main / chat）；Key 存浏览器 localStorage，不落服务端。
+- `ui.html` 须与 `relay.mjs` 同目录。
 
 ## 启动服务
 
@@ -47,11 +54,11 @@ node selftest.mjs         # 自测（需 relay 已起或自动起子进程）
 
 ## 模式预设
 
-- `bus-mode/`：总辖（平台管理）。
-- `role-presets/`：总管（order 21）/ 主任（order 22）。
+- `../bus-mode/`：总辖（平台管理；agent-group 的同级目录）。
+- `../role-presets/`：总管（order 21）/ 主任（order 22；agent-group 的同级目录）。
 - 安装：`plugin_manager install_bundle link:<路径>`；默认会话按 DSH 角色选：出口 DSH 默认总管，执行 DSH 默认主任。
 
-## 与 T2P 小纸条的关系
+## 与 3.38 T2P 小纸条的关系
 
 T2P 的注入原语（`session/prompt` + requestId 去重）、peers.jsonl 路由真值、存活探针、台账结构已吸收进本设计（见 `t2p-integration-spec.md`）。本 relay 不依赖 T2P 代码，语义对齐即可互操作。
 

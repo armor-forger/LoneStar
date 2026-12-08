@@ -6,7 +6,7 @@
 
 ## 安装启用
 
-1. 打开 DSH 的「插件」面板，安装本 bundle（指向 `bus-mode` 目录，即 `D:\SynologyDrive\DRwork\APP\APCA\bus-mode`）。
+1. 打开 DSH 的「插件」面板，安装本 bundle（指向本仓库的 `bus-mode` 目录）。
 2. 安装后在模式选择器中选择「用户服务总线」。
 3. 新开会话即生效；已打开的旧会话不会自动套用新预设。
 

@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>孤星协作台 · LoneStar</title>
+<style>
+  :root { --bg:#0f1420; --panel:#171e2e; --panel2:#1d2639; --line:#2a3550; --tx:#dce3f2; --dim:#8492b0; --acc:#5b8cff; --ok:#3ecf8e; --warn:#f0b429; --bad:#f05f57; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--tx); font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif; height:100vh; display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:12px; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .brand { font-size:16px; font-weight:600; }
+  .brand span { color:var(--dim); font-size:12px; margin-left:6px; }
+  .conn { margin-left:auto; font-size:12px; color:var(--dim); }
+  .conn.on { color:var(--ok); } .conn.off { color:var(--bad); }
+  .toolbar { display:flex; gap:10px; align-items:center; padding:8px 16px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .toolbar label { color:var(--dim); font-size:12px; display:flex; gap:6px; align-items:center; }
+  .toolbar input, .toolbar select { background:var(--panel2); border:1px solid var(--line); color:var(--tx); border-radius:6px; padding:5px 8px; }
+  .toolbar input { width:260px; }
+  button { background:var(--acc); color:#fff; border:0; border-radius:6px; padding:6px 14px; cursor:pointer; }
+  button:hover { filter:brightness(1.1); }
+  main { flex:1; display:flex; min-height:0; }
+  .chat { flex:2; display:flex; flex-direction:column; border-right:1px solid var(--line); min-width:0; }
+  .msgs { flex:1; overflow-y:auto; padding:12px 16px; }
+  .msg { margin-bottom:10px; }
+  .msg .meta { font-size:11px; color:var(--dim); margin-bottom:2px; }
+  .msg .meta b { color:var(--acc); font-weight:600; }
+  .msg .body { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 10px; white-space:pre-wrap; word-break:break-word; }
+  .msg.task .body { border-left:3px solid var(--warn); }
+  .msg.report .body { border-left:3px solid var(--ok); }
+
+  .badge { display:inline-block; font-size:10px; padding:1px 6px; border-radius:8px; background:var(--panel2); color:var(--dim); margin-right:6px; }
+  .composer { display:flex; gap:8px; padding:10px 16px; border-top:1px solid var(--line); background:var(--panel); }
+  .composer select, .composer input { background:var(--panel2); border:1px solid var(--line); color:var(--tx); border-radius:6px; padding:7px 10px; }
+  .composer input { flex:1; }
+  .tasks { flex:1; display:flex; flex-direction:column; min-width:320px; max-width:480px; }
+  .tasks h2 { font-size:14px; padding:12px 16px 8px; color:var(--dim); }
+  .tasks h2 span { color:var(--tx); }
+  #tasklist { flex:1; overflow-y:auto; padding:0 16px 16px; }
+  .task { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:10px; }
+  .task .t { font-weight:600; margin-bottom:4px; }
+  .task .d { font-size:12px; color:var(--dim); margin-bottom:6px; white-space:pre-wrap; }
+  .task .row { display:flex; gap:8px; align-items:center; font-size:11px; color:var(--dim); flex-wrap:wrap; }
+
+  .empty { color:var(--dim); font-size:12px; padding:8px 0; }
+  /* ---- 任务管理：新建表单 + 卡片内编辑 ---- */
+  #taskform { padding:0 16px 12px; border-bottom:1px solid var(--line); display:flex; flex-direction:column; gap:6px; }
+  #taskform .frow { display:flex; gap:6px; }
+  #taskform input, #taskform select { background:var(--panel2); border:1px solid var(--line); color:var(--tx); border-radius:6px; padding:5px 8px; font-size:12px; }
+  #taskform .frow input { flex:1; min-width:0; }
+  #taskform button { padding:5px 12px; font-size:12px; }
+  #taskform.disabled input, #taskform.disabled select, #taskform.disabled button { opacity:.5; }
+  .taskmsg { font-size:11px; color:var(--dim); align-self:center; }
+  .taskmsg.err { color:var(--bad); } .taskmsg.ok { color:var(--ok); }
+  .task select.stsel { border:1px solid var(--line); border-radius:8px; padding:1px 4px; font-size:10px; cursor:pointer; }
+  .task select.stsel.todo { background:#33415e; color:#a9b8d8; }
+  .task select.stsel.doing { background:#4a3b12; color:var(--warn); }
+  .task select.stsel.done { background:#12351f; color:var(--ok); }
+  .task select.stsel.blocked { background:#3d1518; color:var(--bad); }
+  .task input.ownedit { background:var(--panel2); border:1px solid var(--line); color:var(--tx); border-radius:6px; padding:1px 6px; font-size:11px; width:110px; }
+  .task button.mini { padding:1px 8px; font-size:10px; background:var(--panel2); color:var(--dim); border:1px solid var(--line); }
+  .task button.mini:hover { color:var(--tx); }
+  /* ---- 依赖可视化（纯增量）：依赖标签 + 阻塞高亮 ---- */
+  .task .deps { font-size:11px; color:var(--dim); margin-bottom:6px; }
+  .task .deps .depchip { display:inline-block; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:1px 8px; margin:0 6px 4px 0; color:var(--tx); }
+  .task.blk-dep { border-left:3px solid var(--warn); }
+  .task.blk-stat { border-left:3px solid var(--bad); }
+  .task .blktag { font-size:10px; padding:1px 8px; border-radius:8px; background:#4a3b12; color:var(--warn); }
+  .task .blktag.stat { background:#3d1518; color:var(--bad); }
+  /* ---- 成员 · 地址簿（纯增量）：任务板下方可折叠小面板；v0.8 双视图（好友/地址簿）+ 搜索 + 个人状态 ---- */
+  .abook { border-top:1px solid var(--line); background:var(--panel); display:flex; flex-direction:column; min-height:0; flex:0 1 auto; max-height:42%; }
+  .abook h2 { font-size:13px; padding:9px 16px 7px; color:var(--dim); cursor:pointer; user-select:none; display:flex; align-items:center; gap:6px; }
+  .abook h2:hover { color:var(--tx); }
+  .abook h2 .fold { margin-left:auto; font-size:11px; color:var(--dim); }
+  .abook.collapsed #abooklist, .abook.collapsed #abooktools { display:none; }
+  #abooktools { padding:0 16px 6px; display:flex; flex-direction:column; gap:6px; }
+  .abtabs { display:flex; gap:6px; }
+  .abtab { background:var(--panel2); border:1px solid var(--line); color:var(--dim); border-radius:8px; padding:2px 12px; font-size:11px; cursor:pointer; }
+  .abtab:hover { color:var(--tx); filter:none; }
+  .abtab.on { color:var(--tx); border-color:var(--acc); background:#24304a; }
+  .absearch input { width:100%; background:var(--panel2); border:1px solid var(--line); color:var(--tx); border-radius:6px; padding:3px 8px; font-size:11px; }
+  .absearch input::placeholder { color:var(--dim); }
+  #abooklist { overflow-y:auto; padding:0 16px 10px; }
+  .ab-entry { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:6px 9px; margin-bottom:6px; font-size:12px; }
+  .ab-entry .ab-top { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+  .ab-entry .ab-meta { margin-top:3px; font-size:11px; color:var(--dim); line-height:1.55; word-break:break-word; }
+  .ab-entry .ab-meta .ps { color:var(--tx); }
+  .ab-dot { flex:0 0 auto; width:8px; height:8px; border-radius:50%; background:#4a5570; }
+  .ab-dot.on { background:var(--ok); box-shadow:0 0 5px rgba(62,207,142,.55); }
+  .ab-name { font-weight:600; }
+  .ab-addr { color:var(--acc); font-size:11px; word-break:break-all; text-decoration:none; }
+  a.ab-addr:hover { text-decoration:underline; }
+  .ab-star { margin-left:auto; background:none; border:0; padding:0 2px; font-size:13px; line-height:1; cursor:pointer; color:var(--dim); }
+  .ab-star:hover { filter:none; color:var(--tx); }
+  .ab-star.on { color:#e0566e; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">孤星协作台<span>LoneStar Relay</span></div>
+  <div class="conn off" id="conn">未连接</div>
+</header>
+<div class="toolbar">
+  <label>Key <input id="key" type="password" placeholder="ak-..."></label>
+  <label>群
+    <select id="group">
+      <option value="main">main（集群）</option>
+      <option value="chat">chat（交流空间）</option>
+    </select>
+  </label>
+  <button id="btnConnect">连接</button>
+  <span class="conn" id="members"></span>
+</div>
+<main>
+  <section class="chat">
+    <div class="msgs" id="msgs"><div class="empty">填写 Key 后点「连接」加载历史。</div></div>
+    <div class="composer">
+      <select id="mtype">
+        <option value="note">note</option>
+        <option value="task">task</option>
+        <option value="report">report</option>
+        <option value="summary">summary</option>
+      </select>
+      <input id="mtext" placeholder="消息…（Enter 发送，Shift+Enter 换行）">
+      <button id="btnSend">发送</button>
+    </div>
+  </section>
+  <aside class="tasks">
+    <h2>任务板 <span id="taskcount"></span></h2>
+    <div id="taskform" class="disabled">
+      <div class="frow"><input id="ntitle" placeholder="标题（必填）"></div>
+      <div class="frow"><input id="ndesc" placeholder="描述（可选）"></div>
+      <div class="frow">
+        <input id="nowner" placeholder="owner（可选）">
+        <select id="nstatus">
+          <option value="todo">todo</option>
+          <option value="doing">doing</option>
+          <option value="blocked">blocked</option>
+          <option value="done">done</option>
+        </select>
+      </div>
+      <div class="frow">
+        <input id="ndeps" placeholder="deps（可选，逗号分隔任务 id）">
+      </div>
+      <div class="frow">
+        <button id="btnNewTask">＋ 新建任务</button>
+        <span id="taskmsg" class="taskmsg"></span>
+      </div>
+    </div>
+    <div id="tasklist"><div class="empty">连接后加载。</div></div>
+    <section class="abook" id="abook">
+      <h2 id="abookHead" title="点击折叠 / 展开">成员 · 地址簿 <span id="abookcount"></span><span class="fold" id="abookFold">▾</span></h2>
+      <div id="abooktools">
+        <div class="abtabs">
+          <button class="abtab" id="abTabFriends" title="只看标了好友的成员">好友</button>
+          <button class="abtab on" id="abTabAll" title="全量地址簿，可搜索">地址簿</button>
+        </div>
+        <div class="absearch" id="abSearchWrap"><input id="abSearch" type="text" placeholder="搜索：名字 / 级别 / 职责 / bio / 凭依 / 个人状态"></div>
+      </div>
+      <div id="abooklist"><div class="empty">连接后加载。</div></div>
+    </section>
+  </aside>
+</main>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var es = null;
+  var currentGroup = 'main';
+  var KEY = localStorage.getItem('lonestar_key') || '';
+  var MEMBER = 'web-ui-' + Math.random().toString(36).slice(2, 8);
+
+  // 支持 ?key= 预填（地址+K 一键接入）
+  try {
+    var qs = new URLSearchParams(location.search);
+    var urlKey = qs.get('key');
+    if (urlKey) { KEY = urlKey; localStorage.setItem('lonestar_key', urlKey); }
+    var urlGroup = qs.get('group');
+    if (urlGroup && (urlGroup === 'main' || urlGroup === 'chat')) { currentGroup = urlGroup; }
+  } catch (e) {}
+
+  $('key').value = KEY;
+  $('group').value = currentGroup;
+
+  function setConn(on, text) {
+    var c = $('conn');
+    c.className = 'conn ' + (on ? 'on' : 'off');
+    c.textContent = text;
+  }
+
+  function fmtTime(ts) {
+    var d = new Date(ts);
+    function z(n) { return (n < 10 ? '0' : '') + n; }
+    return z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds());
+  }
+
+  function msgText(m) {
+    if (m.payload && typeof m.payload === 'object' && typeof m.payload.text === 'string') return m.payload.text;
+    if (typeof m.text === 'string') return m.text;
+    try { return JSON.stringify(m.payload); } catch (e) { return ''; }
+  }
+
+  function addMsg(m) {
+    var box = $('msgs');
+    var empty = box.querySelector('.empty');
+    if (empty) empty.remove();
+    var div = document.createElement('div');
+    div.className = 'msg ' + (m.type || 'note');
+    var meta = document.createElement('div');
+    meta.className = 'meta';
+    var fromName = (m.from && (m.from.name || m.from.memberId)) || '?';
+    meta.innerHTML = '<b></b> <span class="badge"></span> <span class="tm"></span>';
+    meta.querySelector('b').textContent = fromName;
+    meta.querySelector('.badge').textContent = m.type || 'note';
+    meta.querySelector('.tm').textContent = fmtTime(m.ts) + (m.to && m.to !== 'broadcast' ? ' → ' + m.to : '');
+    var body = document.createElement('div');
+    body.className = 'body';
+    body.textContent = msgText(m);
+    div.appendChild(meta); div.appendChild(body);
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function renderTasks(tasks) {
+    var box = $('tasklist');
+    box.innerHTML = '';
+    $('taskcount').textContent = tasks.length ? '（' + tasks.length + '）' : '';
+    if (!tasks.length) {
+      var e = document.createElement('div'); e.className = 'empty'; e.textContent = '暂无任务。';
+      box.appendChild(e); return;
+    }
+    var order = { todo: 0, doing: 1, blocked: 2, done: 3 };
+    var byId = {};
+    tasks.forEach(function (t) { byId[t.id] = t; }); // 依赖标题查找表：找得到显示标题，找不到显示 id
+    tasks.slice().sort(function (a, b) { return (order[a.status] || 0) - (order[b.status] || 0); }).forEach(function (t) {
+      var div = document.createElement('div');
+      div.className = 'task';
+      var t1 = document.createElement('div'); t1.className = 't'; t1.textContent = t.title || '(无标题)';
+      div.appendChild(t1);
+      if (t.description) { var d = document.createElement('div'); d.className = 'd'; d.textContent = t.description; div.appendChild(d); }
+      // ---- 依赖可视化（纯增量）：依赖列表 + 未完成依赖计数（不改动任务数据/行为）----
+      var deps = Array.isArray(t.deps) ? t.deps : [];
+      var blockedCount = 0;
+      deps.forEach(function (depId) {
+        var f = byId[depId];
+        if (f && f.status !== 'done') blockedCount++; // 板上找不到的依赖不计入阻塞（状态未知）
+      });
+      if (deps.length) {
+        var depsDiv = document.createElement('div'); depsDiv.className = 'deps';
+        var depLabel = document.createElement('span'); depLabel.textContent = '依赖：';
+        depsDiv.appendChild(depLabel);
+        deps.forEach(function (depId) {
+          var f = byId[depId];
+          var chip = document.createElement('span'); chip.className = 'depchip';
+          chip.textContent = f ? (f.title || f.id) : depId; // 找得到显示标题，找不到显示 id
+          depsDiv.appendChild(chip);
+        });
+        div.appendChild(depsDiv);
+      }
+      var row = document.createElement('div'); row.className = 'row';
+      // ---- 阻塞高亮（纯增量）：blocked 状态或存在未完成依赖 → 左边框 + 小标签 ----
+      if (t.status !== 'done' && (t.status === 'blocked' || blockedCount > 0)) {
+        div.className += ' ' + (t.status === 'blocked' ? 'blk-stat' : 'blk-dep');
+        var blk = document.createElement('span');
+        blk.className = 'blktag' + (t.status === 'blocked' ? ' stat' : '');
+        blk.textContent = blockedCount > 0 ? ('⛔ 被 ' + blockedCount + ' 项阻塞') : '⛔ 阻塞中';
+        row.appendChild(blk);
+      }
+      // 状态下拉：改动即 upsert 更新（同 id，relay 保留 createdAt）
+      var sel = document.createElement('select');
+      sel.className = 'stsel ' + (t.status || 'todo');
+      ['todo', 'doing', 'blocked', 'done'].forEach(function (s) {
+        var o = document.createElement('option'); o.value = s; o.textContent = s;
+        if (s === (t.status || 'todo')) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.addEventListener('change', function () {
+        var prev = t.status;
+        patchTask(t, { status: sel.value }).catch(function (e) {
+          sel.value = prev; sel.className = 'stsel ' + prev;
+          setTaskMsg('更新失败：' + e.message, 'err');
+        });
+      });
+      row.appendChild(sel);
+      // owner 可编辑：输入后点「保存」或按 Enter
+      var ownInput = document.createElement('input');
+      ownInput.className = 'ownedit';
+      ownInput.value = t.ownerDsh || '';
+      ownInput.placeholder = 'owner';
+      var ownBtn = document.createElement('button');
+      ownBtn.className = 'mini'; ownBtn.type = 'button'; ownBtn.textContent = '保存';
+      function saveOwner() {
+        var v = ownInput.value.trim();
+        if (v === (t.ownerDsh || '')) return;
+        patchTask(t, { ownerDsh: v }).catch(function (e) { setTaskMsg('更新失败：' + e.message, 'err'); });
+      }
+      ownBtn.addEventListener('click', saveOwner);
+      ownInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveOwner(); } });
+      row.appendChild(ownInput);
+      row.appendChild(ownBtn);
+      var id = document.createElement('span'); id.textContent = t.id; row.appendChild(id);
+      var up = document.createElement('span'); up.textContent = fmtTime(t.updatedAt || t.createdAt); row.appendChild(up);
+      div.appendChild(row);
+      box.appendChild(div);
+    });
+  }
+
+  function loadHistory(g) {
+    fetch('/history?group=' + encodeURIComponent(g) + '&limit=100&key=' + encodeURIComponent(KEY))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var box = $('msgs'); box.innerHTML = '';
+        (j.messages || []).forEach(addMsg);
+      })
+      .catch(function () { setConn(false, '历史加载失败'); });
+  }
+
+  function loadTasks(g) {
+    fetch('/tasks?group=' + encodeURIComponent(g) + '&key=' + encodeURIComponent(KEY))
+      .then(function (r) { return r.json(); })
+      .then(function (j) { renderTasks(j.tasks || []); })
+      .catch(function () { renderTasks([]); });
+  }
+
+  // ---- 成员 · 地址簿（纯增量）：GET /addressbook 呈现成员/角色/地址/在线状态，不改聊天与任务 ----
+  // v0.8：双视图（好友 / 地址簿）+ 前端搜索 + 好友星标（POST /addressbook 取反 friends，增量合并不冲掉其他字段）
+  function isUrlLike(s) { return /^(https?:\/\/|www\.)/i.test(s) || /^[a-z][a-z0-9+.-]*:\/\//i.test(s); }
+
+  var abEntries = [];   // 最近一次 GET 的全量条目
+  var abView = 'all';   // 当前视图：'friends' | 'all'（默认全量，好友为空时不至于空面板）
+  var AB_KIND_LABEL = { cluster: '总辖', bus: '总管', workspace: '主任' };
+  var AB_SUB_LABEL = { server: '服务器', pc: '个人电脑', vm: '虚拟机', cloud: '云端' };
+  function abKindLabel(kind) { if (!kind) return ''; return AB_KIND_LABEL[kind] || '执行'; }
+
+  function abookEmpty(text) {
+    var box = $('abooklist');
+    box.innerHTML = '';
+    var e = document.createElement('div'); e.className = 'empty'; e.textContent = text;
+    box.appendChild(e);
+  }
+
+  function abMatch(e, q) {
+    var hay = [e.name, e.memberId, e.kind, abKindLabel(e.kind), e.role, e.bio,
+      e.substrate, AB_SUB_LABEL[e.substrate] || '', e.pstatus, e.addr]
+      .filter(Boolean).join(' ').toLowerCase();
+    return hay.indexOf(q) !== -1;
+  }
+
+  function abCard(e) {
+    var div = document.createElement('div');
+    div.className = 'ab-entry';
+    var tip = [e.memberId, e.dshId ? 'dsh:' + e.dshId : '', e.status ? 'status:' + e.status : '', e.note || ''].filter(Boolean).join(' · ');
+    if (e.updatedAt) tip += ' · 更新 ' + fmtTime(e.updatedAt);
+    div.title = tip;
+    // 首行：在线点 + 名字 + 级别徽章 + 职责徽章 + 好友星标
+    var top = document.createElement('div'); top.className = 'ab-top';
+    var dot = document.createElement('span');
+    dot.className = 'ab-dot' + (e.online ? ' on' : '');
+    top.appendChild(dot);
+    var nm = document.createElement('span');
+    nm.className = 'ab-name';
+    nm.textContent = e.name || e.memberId || '?';
+    top.appendChild(nm);
+    if (e.kind) { var k = document.createElement('span'); k.className = 'badge'; k.textContent = abKindLabel(e.kind); k.title = 'kind:' + e.kind; top.appendChild(k); }
+    if (e.role) { var r = document.createElement('span'); r.className = 'badge'; r.textContent = e.role; top.appendChild(r); }
+    var star = document.createElement('button');
+    star.className = 'ab-star' + (e.friends === true ? ' on' : '');
+    star.textContent = e.friends === true ? '♥' : '♡';
+    star.title = e.friends === true ? '取消好友' : '加为好友';
+    star.addEventListener('click', function (ev) { ev.stopPropagation(); toggleFriend(e); });
+    top.appendChild(star);
+    div.appendChild(top);
+    // 次行：bio · 凭依 · 个人状态
+    var meta = document.createElement('div'); meta.className = 'ab-meta';
+    if (e.bio) meta.appendChild(document.createTextNode(e.bio));
+    if (e.substrate || e.pstatus) {
+      if (e.bio) meta.appendChild(document.createTextNode(' · '));
+      if (e.substrate) meta.appendChild(document.createTextNode('凭依：' + (AB_SUB_LABEL[e.substrate] || e.substrate)));
+      if (e.substrate && e.pstatus) meta.appendChild(document.createTextNode(' · '));
+      if (e.pstatus) { var ps = document.createElement('span'); ps.className = 'ps'; ps.textContent = e.pstatus; meta.appendChild(ps); }
+    }
+    if (meta.childNodes.length) div.appendChild(meta);
+    // 地址行（保留链接行为）
+    if (e.addr) {
+      var ar = document.createElement('div'); ar.className = 'ab-meta';
+      if (isUrlLike(e.addr)) {
+        var a = document.createElement('a');
+        a.className = 'ab-addr'; a.href = e.addr; a.target = '_blank'; a.rel = 'noopener'; a.textContent = e.addr;
+        ar.appendChild(a);
+      } else {
+        var sp = document.createElement('span'); sp.className = 'ab-addr'; sp.textContent = e.addr;
+        ar.appendChild(sp);
+      }
+      div.appendChild(ar);
+    }
+    return div;
+  }
+
+  function renderAddressbook(entries) {
+    abEntries = entries || [];
+    var friends = abEntries.filter(function (e) { return e.friends === true; });
+    $('abookcount').textContent = abEntries.length ? '（' + friends.length + ' 好友 / ' + abEntries.length + '）' : '';
+    $('abTabFriends').className = 'abtab' + (abView === 'friends' ? ' on' : '');
+    $('abTabAll').className = 'abtab' + (abView === 'all' ? ' on' : '');
+    $('abSearchWrap').style.display = abView === 'all' ? '' : 'none';
+    var list = abView === 'friends' ? friends : abEntries;
+    var q = ($('abSearch').value || '').trim().toLowerCase();
+    if (q) list = list.filter(function (e) { return abMatch(e, q); });
+    var box = $('abooklist');
+    box.innerHTML = '';
+    if (!list.length) {
+      var msg = abView === 'friends'
+        ? (abEntries.length ? '还没有好友：去「地址簿」tab 点 ♡ 标记。' : '地址簿暂无成员')
+        : (abEntries.length ? '没有匹配的条目' : '地址簿暂无成员');
+      abookEmpty(msg);
+      return;
+    }
+    list.slice().sort(function (a, b) {
+      var d = (b.online ? 1 : 0) - (a.online ? 1 : 0); // 在线优先
+      if (d) return d;
+      return String(a.name || a.memberId).localeCompare(String(b.name || b.memberId), 'zh');
+    }).forEach(function (e) { box.appendChild(abCard(e)); });
+  }
+
+  // 好友星标：POST /addressbook 只带 memberId + friends 取反（relay 端增量合并），完成后重拉
+  function toggleFriend(e) {
+    var key = $('key').value.trim() || KEY;
+    if (!key) { abookEmpty('填写 Key 并连接后才能标记好友。'); return; }
+    fetch('/addressbook?key=' + encodeURIComponent(key), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ memberId: e.memberId, friends: !(e.friends === true) })
+    }).then(function () { loadAddressbook(); })
+      .catch(function () { loadAddressbook(); }); // 403（非本人且非总辖 key）等失败：重拉恢复原状
+  }
+
+  function loadAddressbook() {
+    var key = $('key').value.trim() || KEY;
+    if (!key) { abookEmpty('填写 Key 并连接后加载。'); return; }
+    fetch('/addressbook?key=' + encodeURIComponent(key))
+      .then(function (r) { return r.json(); })
+      .then(function (j) { renderAddressbook(j.entries || []); })
+      .catch(function () { abookEmpty('地址簿加载失败'); });
+  }
+
+  // 折叠状态持久化 + 轻量定时刷新（30s，仅在有 key 时拉取；不扰聊天/任务/SSE）
+  (function initAbook() {
+    var fold = localStorage.getItem('lonestar_abook_fold') === '1';
+    function applyFold() {
+      $('abook').className = 'abook' + (fold ? ' collapsed' : '');
+      $('abookFold').textContent = fold ? '▸' : '▾';
+    }
+    applyFold();
+    $('abookHead').addEventListener('click', function () {
+      fold = !fold;
+      try { localStorage.setItem('lonestar_abook_fold', fold ? '1' : '0'); } catch (e) {}
+      applyFold();
+    });
+    $('abTabFriends').addEventListener('click', function () { abView = 'friends'; renderAddressbook(abEntries); });
+    $('abTabAll').addEventListener('click', function () { abView = 'all'; renderAddressbook(abEntries); });
+    $('abSearch').addEventListener('input', function () { renderAddressbook(abEntries); });
+    setInterval(function () { if (KEY) loadAddressbook(); }, 30000);
+  })();
+
+  // ---- 任务管理：建任务 / 改状态 / 改 owner（POST /tasks?group=&key=，与 send 同鉴权）----
+  var taskMsgTimer = null;
+  function setTaskMsg(text, cls) {
+    var el = $('taskmsg');
+    el.textContent = text || '';
+    el.className = 'taskmsg' + (cls ? ' ' + cls : '');
+    if (taskMsgTimer) clearTimeout(taskMsgTimer);
+    if (text) taskMsgTimer = setTimeout(function () { el.textContent = ''; el.className = 'taskmsg'; }, 5000);
+  }
+
+  function syncTaskForm() {
+    $('taskform').className = ($('key').value.trim() || KEY) ? '' : 'disabled';
+  }
+
+  function postTask(taskObj) {
+    var key = $('key').value.trim() || KEY;
+    if (!key) { setTaskMsg('需要 Key：请先填写并点「连接」', 'err'); return Promise.reject(new Error('no key')); }
+    return fetch('/tasks?group=' + encodeURIComponent(currentGroup) + '&key=' + encodeURIComponent(key), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ groupId: currentGroup, task: taskObj })
+    }).then(function (r) {
+      return r.json().then(function (j) {
+        if (!r.ok || !j.ok) throw new Error(j.error || ('HTTP ' + r.status));
+        return j;
+      });
+    });
+  }
+
+  function newTask() {
+    var title = $('ntitle').value.trim();
+    if (!title) { setTaskMsg('标题必填', 'err'); return; }
+    var deps = $('ndeps').value.split(/[,，;；\s]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    var t = {
+      id: 'task-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+      title: title,
+      description: $('ndesc').value.trim(),
+      status: $('nstatus').value,
+      ownerDsh: $('nowner').value.trim(),
+      deps: deps
+    };
+    postTask(t).then(function () {
+      $('ntitle').value = ''; $('ndesc').value = ''; $('nowner').value = ''; $('ndeps').value = ''; $('nstatus').value = 'todo';
+      setTaskMsg('已创建 ' + t.id, 'ok');
+      loadTasks(currentGroup); // SSE board 事件也会刷新，双保险
+    }).catch(function (e) { setTaskMsg('创建失败：' + e.message, 'err'); });
+  }
+
+  // upsert：同 id 全量回写（relay 端 existed 时保留 createdAt，广播 task.updated）
+  function patchTask(old, patch) {
+    var t = {
+      id: old.id,
+      title: old.title || '',
+      description: old.description || '',
+      status: patch.status !== undefined ? patch.status : (old.status || 'todo'),
+      ownerDsh: patch.ownerDsh !== undefined ? patch.ownerDsh : (old.ownerDsh || ''),
+      deps: Array.isArray(old.deps) ? old.deps : []
+    };
+    return postTask(t).then(function () {
+      setTaskMsg('已更新 ' + t.id, 'ok');
+      loadTasks(currentGroup);
+    });
+  }
+
+  function connect() {
+    KEY = $('key').value.trim();
+    localStorage.setItem('lonestar_key', KEY);
+    currentGroup = $('group').value;
+    if (es) { es.close(); es = null; }
+    if (!KEY) { setConn(false, '需要 Key'); syncTaskForm(); return; }
+    setConn(false, '连接中…');
+    syncTaskForm();
+    $('msgs').innerHTML = '';
+    loadHistory(currentGroup);
+    loadTasks(currentGroup);
+    loadAddressbook();
+    var url = '/stream?group=' + encodeURIComponent(currentGroup) + '&member=' + encodeURIComponent(MEMBER) + '&kind=bus&dsh=web-ui&name=' + encodeURIComponent('网页') + '&key=' + encodeURIComponent(KEY);
+    es = new EventSource(url);
+    es.addEventListener('hello', function (ev) {
+      var j = JSON.parse(ev.data);
+      setConn(true, '已连接 · ' + currentGroup);
+      $('members').textContent = '成员 ' + (j.members || []).length + '：' + (j.members || []).map(function (m) { return m.name || m.memberId; }).join('、');
+      renderTasks(j.tasks || []);
+      loadAddressbook(); // 重连后顺带刷新在线状态（轻量）
+    });
+    es.addEventListener('message', function (ev) { addMsg(JSON.parse(ev.data)); });
+    es.addEventListener('board', function (ev) {
+      var j = JSON.parse(ev.data);
+      loadTasks(currentGroup);
+    });
+    es.addEventListener('presence', function (ev) {
+      var j = JSON.parse(ev.data);
+      $('members').textContent = (j.event === 'leave' ? '成员离开：' : '成员上线：') + (j.name || j.memberId);
+    });
+    es.onerror = function () { setConn(false, '连接断开（重试中）'); };
+  }
+
+  function send() {
+    var text = $('mtext').value.trim();
+    if (!text) return;
+    var type = $('mtype').value;
+    fetch('/send?member=' + encodeURIComponent(MEMBER) + '&kind=bus&dsh=web-ui&name=' + encodeURIComponent('网页') + '&key=' + encodeURIComponent(KEY), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ groupId: currentGroup, type: type, to: 'broadcast', payload: { text: text } })
+    }).then(function (r) { return r.json(); })
+      .then(function (j) { if (j.ok) { $('mtext').value = ''; } else { alert(j.error || '发送失败'); } })
+      .catch(function (e) { alert('发送失败：' + e.message); });
+  }
+
+  $('btnConnect').addEventListener('click', connect);
+  $('btnSend').addEventListener('click', send);
+  $('btnNewTask').addEventListener('click', newTask);
+  $('ntitle').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); newTask(); } });
+  $('key').addEventListener('input', syncTaskForm);
+  $('group').addEventListener('change', function () { if (es) connect(); });
+  $('mtext').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+  });
+
+  if (KEY) connect();
+})();
+</script>
+</body>
+</html>

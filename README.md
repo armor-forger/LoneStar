@@ -17,16 +17,21 @@
 public-release/
 ├── README.md               ← 本文件
 ├── SANITIZE-NOTES.md       ← 脱敏替换记录
+├── MANIFEST.md             ← 进仓清单与脱敏状态
+├── docs/
+│   └── LoneStar-总体设计.md ← 平台总体设计（内网地址已占位化）
 ├── agent-group/
 │   ├── relay.mjs           ← relay 服务（零依赖 Node ≥18）
 │   ├── selftest.mjs        ← relay 自测脚本
 │   ├── protocol.md         ← AGP 协议规范
 │   ├── t2p-integration-spec.md ← T2P 集成规格（设计参考）
+│   ├── ui.html             ← 孤星协作台网页（聊天室+任务板）
 │   └── README.md
 ├── group-bridge/
 │   ├── index.js            ← DSH 插件实现
 │   ├── cordis.patch.yml    ← 插件配置模板（key 需替换）
 │   ├── package.json / icon.svg / locale/
+├── lonestar-subagent/      ← 子代理委派管理插件（过程号/原文归档/结果契约/可见性过滤）
 ├── bus-mode/               ← 总线模式 bundle（cordis.patch.yml、prompt.md 等）
 └── role-presets/           ← 总管/主任预设 bundle
 ```

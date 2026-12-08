@@ -5,6 +5,9 @@
  *  - 入站：SSE 收到发给本成员的 message(task/report/note)，投递到目标会话；
  *          对 type=task 的入站，等这一轮回复后作为 report 自动发回群（payload 带 rid 幂等），
  *          ccCluster=true 时自动抄送总辖（clusterAddr，默认 kind:cluster）。
+ *  - 掉线补拉（B7）：维护每 group 的 lastSeenTs 游标；SSE 重连成功（hello）后用
+ *          GET /messages?since=lastSeenTs 补拉漏掉的消息，逐条走与实时消息相同的
+ *          handleMessage 路径；按消息 id 去重（最近 500 条）；补拉失败只告警不崩。
  *  - 出站：注册 group_* 工具，让 Agent 主动发消息、看/改任务板、查成员、看状态。
  *
  * 依赖最小：只用 Node 内置 http/https，不引三方 SDK。
@@ -52,6 +55,7 @@ function normalizeConfig(raw) {
     token: asString(c.token) || asString(env('AGP_TOKEN')),
     key: asString(c.key) || asString(env('AGP_KEY')),
     targetSessionId: asString(c.targetSessionId),
+    deliveryMode: asString(c.deliveryMode, 'queue'), // 'queue' 排队到回合边界；'interrupt' 插入/打断当前回合（低延迟）
     autoReply: asBool(c.autoReply, true),
     ccCluster: asBool(c.ccCluster, true),
     clusterAddr: asString(c.clusterAddr, 'kind:cluster'),
@@ -143,6 +147,52 @@ export function apply(ctx, rawConfig) {
     });
   }
 
+  // ---- B7 掉线补拉：每 group 的 ts 游标 + 最近已处理消息 id 去重 ----
+  const lastSeenTs = new Map(); // groupId -> 最后处理过的消息 ts（初始 0）
+  const seenIds = new Set();    // 补拉去重：已处理消息 id
+  const seenOrder = [];         // seenIds 的 FIFO 淘汰队列（上限 SEEN_CAP）
+  const SEEN_CAP = 500;
+  let everConnected = false;    // 是否已完成首次连接（只在重连时补拉，避免首连灌入历史）
+  let replaying = false;        // 防重入：补拉不并发
+
+  function bumpCursor(ts) {
+    const n = Number(ts);
+    if (!Number.isFinite(n)) return;
+    const cur = lastSeenTs.get(config.groupId) || 0;
+    if (n > cur) lastSeenTs.set(config.groupId, n);
+  }
+  function noteSeen(id) {
+    if (!id || seenIds.has(id)) return;
+    seenIds.add(id);
+    seenOrder.push(id);
+    while (seenOrder.length > SEEN_CAP) { const old = seenOrder.shift(); seenIds.delete(old); }
+  }
+  async function replayMissed() {
+    if (replaying || stopping) return;
+    replaying = true;
+    try {
+      let since = lastSeenTs.get(config.groupId) || 0;
+      for (let page = 0; page < 10 && !stopping; page++) {
+        const r = await relayJson('GET', `/messages?group=${encodeURIComponent(config.groupId)}&since=${since}&limit=500`);
+        const items = Array.isArray(r.items) ? r.items : [];
+        for (const m of items) {
+          if (stopping) break;
+          if (m && m.id && seenIds.has(m.id)) continue; // 去重：已处理过的 id 不再处理
+          if (m) { noteSeen(m.id); bumpCursor(m.ts); }
+          handleMessage(m); // 与实时消息同处理路径（自己发的消息在 handleMessage 内跳过，防环）
+        }
+        if (!r.hasMore || !items.length) break;
+        since = Number(r.nextCursor) || since; // 截断时按 nextCursor 续拉
+      }
+    } catch (e) {
+      // 补拉失败只告警不崩（旧版 relay 无 /messages 端点、网络抖动等）
+      state.lastError = errorMessage(e);
+      logWarn('掉线补拉失败：', errorMessage(e));
+    } finally {
+      replaying = false;
+    }
+  }
+
   async function readCheckpoint(controller, sessionId) {
     const st = await controller.state({ sessionId }, new AbortController().signal);
     return { seq: Number(st?.cursor) || 0 };
@@ -197,10 +247,18 @@ export function apply(ctx, rawConfig) {
     }
     const checkpoint = await readCheckpoint(controller, sessionId);
     const abort = new AbortController();
-    await controller.prompt(
-      { requestId: `agp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, sessionId, mode: 'queue', content: [{ type: 'text', text }] },
+    const doPrompt = (m) => controller.prompt(
+      { requestId: `agp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, sessionId, mode: m, content: [{ type: 'text', text }] },
       abort.signal,
     );
+    const mode = config.deliveryMode || 'queue';
+    try {
+      await doPrompt(mode);
+    } catch (e) {
+      // 插入模式不被支持时回退排队，保证消息不丢
+      if (mode !== 'queue') await doPrompt('queue');
+      else throw e;
+    }
     if (!config.autoReply) return { sessionId, reply: '' };
     const reply = await waitForTurnReply(controller, sessionId, checkpoint, config.replyTimeoutMs);
     return { sessionId, reply };
@@ -219,7 +277,8 @@ export function apply(ctx, rawConfig) {
   }
 
   function handleMessage(msg) {
-    if (msg.from && msg.from.memberId === memberId) return;
+    if (msg && typeof msg === 'object') bumpCursor(msg.ts); // 推进补拉游标（含自己的消息，避免下次重复拉）
+    if (msg.from && msg.from.memberId === memberId) return; // 防环：自己发的消息不处理
     const text = typeof msg.payload === 'object' && msg.payload && typeof msg.payload.text === 'string'
       ? msg.payload.text
       : typeof msg.payload === 'string' ? msg.payload : JSON.stringify(msg.payload ?? '');
@@ -241,6 +300,14 @@ export function apply(ctx, rawConfig) {
     if (event === 'hello') {
       state.members = Array.isArray(data.members) ? data.members : [];
       state.tasks = Array.isArray(data.tasks) ? data.tasks : [];
+      if (!everConnected) {
+        // 首次连接成功：不补拉历史（hello.history 已覆盖近期尾部），游标从当前时刻起，避免首连灌入旧消息
+        everConnected = true;
+        lastSeenTs.set(config.groupId, Date.now());
+      } else {
+        // 重连成功：补拉掉线期间漏掉的消息（失败只告警不崩）
+        void replayMissed();
+      }
     } else if (event === 'presence') {
       const idx = state.members.findIndex((m) => m.memberId === data.memberId);
       if (data.event === 'leave') { if (idx >= 0) state.members.splice(idx, 1); }

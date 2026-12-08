@@ -1,0 +1,17 @@
+# @local/lonestar-subagent · bundle patch（ intentional no-op ）
+#
+# 本包提供「孤星子代理委派工具」（fork 自 @deepseek-ai/dsh-tool-subagent）+ 四件套管理器
+# （过程号 / 原文归档 / 结果契约 / 可见性过滤），实现见 lib/index.js 与 lib/lonestar-manager.js。
+#
+# 为什么这里不插入委派行：
+#   1. Cordis 的 patch 只能按 id 覆盖既有条目的 config，不能改写其包名 name（name 仅校验），
+#      因此无法用 patch 把原生 tool-subagent 行直接换成本包。
+#   2. 委派工具实际由 Agent 预设装配（bus-mode / role-presets 的 delegation 组）。这两处预设的
+#      委派行已直接指向 @local/lonestar-subagent（provider spawn/fork、toolName subagent/subagent_fork、
+#      附 lonestar 配置）。预设即唯一接线点。
+#   3. 若本包再在 profile 根级插入委派行，会与预设内的 lonestar 实例并存，造成 subagent/end 等
+#      监听重复触发（归档重复追加）等双实例问题。故此处保持空操作。
+#
+# 激活方式：安装本包（提供 @local/lonestar-subagent 包）+ 使用 bus-mode / role-presets 预设
+# （其委派行已指向本包）+ 新开会话。原生 @deepseek-ai/dsh-tool-subagent 行为未受影响。
+[]
